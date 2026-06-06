@@ -202,12 +202,6 @@ footer{text-align:center;color:var(--ink-faint);font-size:12px;margin-top:42px;f
     </div>
   </div>
 
-  <div class="filters">
-    <button class="chip on" data-f="all">All notes</button>
-    <button class="chip" data-f="alex">💙 Alex</button>
-    <button class="chip" data-f="sheryl">💗 Sheryl</button>
-  </div>
-
   <div class="feed" id="feed"></div>
   <footer>made with love · timestamps in your local time</footer>
 </div>
@@ -235,8 +229,8 @@ const ALLOWED = {
 };
 
 /* ---------- state ---------- */
-let me = null, filter = "all", pendingImages = [];
-let db = null, auth = null, LIVE = false, subscribed = false, memory = [];
+let me = null, pendingImages = [];
+let db = null, auth = null, LIVE = false, subscribed = false, memory = [], entries = [];
 
 /* ---------- elements ---------- */
 const $ = s => document.querySelector(s);
@@ -303,18 +297,12 @@ function enterApp(){
   if (LIVE && !subscribed){
     subscribed = true;
     db.collection("notes").orderBy("ts","desc").onSnapshot(snap=>{
-      const arr=[]; snap.forEach(doc=> arr.push({id:doc.id, ...doc.data()})); render(arr);
-    }, err=>{ console.warn(err); render([]); });
+      entries=[]; snap.forEach(doc=> entries.push({id:doc.id, ...doc.data()})); render();
+    }, err=>{ console.warn(err); render(); });
   } else if (!LIVE){
-    render(memory);
+    render();
   }
 }
-
-/* ---------- filters ---------- */
-document.querySelectorAll(".chip").forEach(c=> c.onclick=()=>{
-  document.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));
-  c.classList.add("on"); filter=c.dataset.f; render(LIVE?undefined:memory);
-});
 
 /* ---------- composer ---------- */
 function refreshSend(){ sendBtn.disabled = !(textEl.value.trim()||pendingImages.length||embedEl.value.trim()); }
@@ -335,7 +323,7 @@ sendBtn.onclick = async ()=>{
   if (LIVE){
     try{ await db.collection("notes").add(entry); }
     catch(err){ alert("Couldn't save (note may be too large with images). Try fewer/smaller photos.\n\n"+err.message); return; }
-  } else { entry.id="m"+Date.now(); memory.unshift(entry); render(memory); }
+  } else { entry.id="m"+Date.now(); memory.unshift(entry); render(); }
   textEl.value=""; textEl.style.height="auto"; embedEl.value=""; pendingImages=[];
   embedRow.classList.remove("show"); $("#linkBtn").classList.remove("on"); drawThumbs(); refreshSend();
 };
@@ -343,7 +331,7 @@ sendBtn.onclick = async ()=>{
 async function del(id){
   if(!confirm("Delete this note?")) return;
   if (LIVE){ try{ await db.collection("notes").doc(id).delete(); }catch(e){ alert(e.message); } }
-  else { memory=memory.filter(m=>m.id!==id); render(memory); }
+  else { memory=memory.filter(m=>m.id!==id); render(); }
 }
 
 /* ---------- embeds + render ---------- */
@@ -363,11 +351,10 @@ function escapeHTML(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">
 function linkify(t){return escapeHTML(t).replace(/(https?:\/\/[^\s]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');}
 function fmt(ts){const d=new Date(ts),now=new Date();const sameDay=d.toDateString()===now.toDateString();const day=sameDay?"Today":d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});return `${day} · ${d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}`;}
 
-function render(list){
-  const data=list||memory;
-  const shown=data.filter(e=> filter==="all"||e.who===filter);
-  if(!shown.length){ feed.innerHTML=`<div class="empty">No notes yet${filter!=="all"?" from "+filter:""}.<br>Be the first to write something sweet ✦</div>`; return; }
-  feed.innerHTML=shown.map(e=>{
+function render(){
+  const data = LIVE ? entries : memory;
+  if(!data.length){ feed.innerHTML=`<div class="empty">No notes yet.<br>Be the first to write something sweet ✦</div>`; return; }
+  feed.innerHTML=data.map(e=>{
     const cls=e.who==="alex"?"alex":"sheryl", nm=e.who==="alex"?"Alex":"Sheryl";
     let imgs="";
     if(e.images&&e.images.length){ const multi=e.images.length>1?"multi":"one"; imgs=`<div class="imgs ${multi}">${e.images.map(s=>`<img src="${s}" loading="lazy" class="zoom">`).join("")}</div>`; }
